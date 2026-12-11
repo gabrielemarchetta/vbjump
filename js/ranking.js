@@ -142,17 +142,16 @@ function renderRanking() {
 
 // ── Navigate to compare with athlete pre-selected ────────
 function goToCompare(athId) {
-  // Prima popola i select manualmente
-  populateAthleteSelect('cmpSelect');
-  populateAthleteSelect2();
-  // Poi naviga
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('page-compare').classList.add('active');
-  document.getElementById('tab-compare').classList.add('active');
-  // Imposta il valore e renderizza
+  showPage('compare');
   const sel = document.getElementById('cmpSelect');
   if (sel) sel.value = athId;
   renderCompare();
-  window.scrollTo(0, 0);
+}
+
+// ── Navigate to training plan with athlete pre-selected ──
+function goToTraining(athId) {
+  showPage('training');
+  const sel = document.getElementById('trainingAthlete');
+  if (sel) sel.value = athId;
+  renderTraining();
 }

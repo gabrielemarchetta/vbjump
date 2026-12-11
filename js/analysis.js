@@ -51,6 +51,19 @@ let jumpHistory = [], jumpListData = [];
 let flightStartTime = null, lastFlightMs = 0, maxFlightMs = 0;
 let hipXHistory = [], lastApproachSpd = 0;
 
+// ── Tempo di volo (metodo principale) ────────────────────
+// Altezza = g·t²/8: non dipende da distanza della camera né da calibrazioni.
+// Il volo si misura sulle punte dei piedi (landmark 31/32): decollo quando
+// il piede più basso si stacca dal suolo, atterraggio quando lo ritocca.
+const G_ACC          = 9.81;
+let heightMethod     = localStorage.getItem('vbjump_method') || 'flight';
+let frameT           = 0;      // tempo video del frame inviato a MediaPipe
+let footTrack        = [];     // [{t, y}] posizione verticale del piede più basso
+let baselineFootY    = null;
+let baselineFootSamples = [];
+let lastJumpMethod   = null;
+let sessionMethods   = new Set();
+
 // ─────────────────────────────────────────────────────────
 // FILE INPUT
 // ─────────────────────────────────────────────────────────
@@ -234,6 +247,7 @@ async function startAnalysis() {
 function processFrame() {
   if (!analyzing) return;
   if (videoEl.paused || videoEl.ended) { finishAnalysis(); return; }
+  frameT = videoEl.currentTime;
   pose.send({ image: videoEl })
     .then(() => { rafId = requestAnimationFrame(processFrame); })
     .catch(() => { rafId = requestAnimationFrame(processFrame); });
@@ -294,6 +308,15 @@ function onPoseResults(results) {
   const ankleY   = (lA.y + rA.y) / 2;
   const ankleVis = (lA.visibility + rA.visibility) / 2;
 
+  // Piede più basso (y maggiore = più in basso nell'immagine)
+  const lF = lm[31], rF = lm[32];
+  const footVis = Math.min(lF.visibility, rF.visibility);
+  const footY   = Math.max(lF.y, rF.y);
+  if (footVis > 0.3) {
+    footTrack.push({ t: frameT, y: footY });
+    footTrack = footTrack.filter(p => frameT - p.t <= 3.0 * slowMoFactor);
+  }
+
   hipXHistory.push({ x:hipX, t:videoEl.currentTime });
   hipXHistory = hipXHistory.filter(p => videoEl.currentTime - p.t <= 2.0);
 
@@ -301,6 +324,7 @@ function onPoseResults(results) {
   if (baselineYSamples.length < BL_FRAMES) {
     baselineYSamples.push(hipY);
     if (ankleVis > 0.4) baselineAnkleSamples.push(ankleY);
+    if (footVis > 0.3) baselineFootSamples.push(footY);
     const pct = Math.round((baselineYSamples.length / BL_FRAMES) * 100);
     if (baselineYSamples.length === BL_FRAMES) {
       const s = [...baselineYSamples].sort((a,b)=>a-b);
@@ -309,6 +333,10 @@ function onPoseResults(results) {
       if (baselineAnkleSamples.length > 10) {
         const sa = [...baselineAnkleSamples].sort((a,b)=>a-b);
         baselineAnkleY = sa[Math.floor(sa.length * 0.70)];
+      }
+      if (baselineFootSamples.length > 10) {
+        const sf = [...baselineFootSamples].sort((a,b)=>a-b);
+        baselineFootY = sf[Math.floor(sf.length * 0.5)];
       }
       setStatus('✅ Calibrazione OK! Pronto per il salto.', 'ok');
       showCalibrationBanner();
@@ -332,6 +360,12 @@ function onPoseResults(results) {
         if (baselineAnkleSamples.length > 90) baselineAnkleSamples.shift();
         const sa = [...baselineAnkleSamples].sort((a,b)=>a-b);
         baselineAnkleY = sa[Math.floor(sa.length * 0.70)];
+      }
+      if (footVis > 0.3) {
+        baselineFootSamples.push(footY);
+        if (baselineFootSamples.length > 90) baselineFootSamples.shift();
+        const sf = [...baselineFootSamples].sort((a,b)=>a-b);
+        baselineFootY = sf[Math.floor(sf.length * 0.5)];
       }
     }
   }
@@ -430,28 +464,111 @@ function _landingDetected() {
     scale = athH / 0.52;
   }
 
-  const heightCm = Math.round(jumpPeakNorm * scale * correctionFactor);
+  const hipCm = Math.round(jumpPeakNorm * scale * correctionFactor);
 
-  if (flightStartTime !== null) {
-    const flightSec = (videoEl.currentTime - flightStartTime) / slowMoFactor;
+  // Tempo di volo dai piedi; se non misurabile, stima grezza dalle anche
+  const flightSecFeet = measureFlightFromFeet();
+  let flightSec = flightSecFeet;
+  if (flightSec === null && flightStartTime !== null) {
+    flightSec = (videoEl.currentTime - flightStartTime) / slowMoFactor;
+  }
+  flightStartTime = null;
+  if (flightSec !== null) {
     lastFlightMs = Math.round(flightSec * 1000);
-    if (lastFlightMs > maxFlightMs) maxFlightMs = lastFlightMs;
-    flightStartTime = null;
   }
 
+  const flightCm = flightSecFeet !== null ? flightHeightCm(flightSecFeet) : null;
+  const useFlight = heightMethod === 'flight' && flightCm !== null;
+  const heightCm  = useFlight ? flightCm : hipCm;
+
   if (heightCm < 5 || heightCm > 120) { isInAir=false; jumpAirFrames=0; jumpPeakNorm=0; return; }
+
+  if (lastFlightMs > maxFlightMs) maxFlightMs = lastFlightMs;
+  lastJumpMethod = useFlight ? 'flight' : 'hip';
+  sessionMethods.add(lastJumpMethod);
 
   jumpCount++;
   jumpListData.push(heightCm);
   if (heightCm > maxJumpH) maxJumpH = heightCm;
   curJumpH = heightCm;
-  addJumpItem(heightCm, heightCm===maxJumpH, lastFlightMs, lastApproachSpd);
+  addJumpItem(heightCm, heightCm===maxJumpH, lastFlightMs, lastApproachSpd, lastJumpMethod);
   isInAir=false; jumpAirFrames=0; jumpPeakNorm=0;
 }
+
+// Altezza del baricentro dal tempo di volo: h = g·t²/8 (in cm)
+function flightHeightCm(flightSec) {
+  return Math.round(G_ACC * flightSec * flightSec / 8 * 100);
+}
+
+// Trova decollo e atterraggio sulla traccia del piede più basso.
+// Restituisce i secondi reali di volo oppure null se i piedi non sono
+// stati visti bene (in quel caso si usa il metodo delle anche).
+function measureFlightFromFeet() {
+  if (baselineFootY === null || baselineY === null || footTrack.length < 4) return null;
+  const legLen = baselineFootY - baselineY;            // anca→punta, in unità immagine
+  if (legLen <= 0.02) return null;
+  const groundY = baselineFootY - Math.max(0.006, legLen * 0.05);
+
+  // Picco: punto più alto del piede nella finestra del salto
+  const from = (flightStartTime !== null ? flightStartTime : frameT) - 0.6 * slowMoFactor;
+  const win  = footTrack.filter(p => p.t >= from);
+  if (win.length < 4) return null;
+  let peak = 0;
+  win.forEach((p, i) => { if (p.y < win[peak].y) peak = i; });
+  if (win[peak].y >= groundY) return null;             // i piedi non si sono staccati
+
+  // Decollo: ultimo campione a terra prima del picco (interpolato)
+  let i = peak;
+  while (i > 0 && win[i].y < groundY) i--;
+  if (win[i].y < groundY) return null;                 // decollo fuori dalla finestra
+  // La soglia groundY sta qualche cm sopra il pavimento (serve contro il rumore):
+  // si prolunga la traiettoria dei primi campioni in aria fino al suolo vero,
+  // altrimenti il volo risulta più corto di ~30 ms.
+  const a1 = win[i+1], a2 = (i+2 <= peak) ? win[i+2] : win[i+1];
+  const tOff = clamp(a1 === a2 ? crossTime(win[i], a1, groundY) : crossTime(a1, a2, baselineFootY),
+                     win[i].t, a1.t);
+
+  // Atterraggio: primo campione a terra dopo il picco (interpolato)
+  let j = peak;
+  while (j < win.length - 1 && win[j].y < groundY) j++;
+  if (win[j].y < groundY) return null;                 // non ancora atterrato
+  const b1 = win[j-1], b2 = (j-2 >= peak) ? win[j-2] : win[j-1];
+  const tOn = clamp(b1 === b2 ? crossTime(b1, win[j], groundY) : crossTime(b2, b1, baselineFootY),
+                    b1.t, win[j].t);
+
+  const sec = (tOn - tOff) / slowMoFactor;
+  return (sec >= 0.15 && sec <= 1.2) ? sec : null;
+}
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+function crossTime(a, b, y) {
+  if (b.y === a.y) return b.t;
+  return a.t + (b.t - a.t) * (y - a.y) / (b.y - a.y);
+}
+
+function setHeightMethod(m) {
+  heightMethod = m === 'hip' ? 'hip' : 'flight';
+  localStorage.setItem('vbjump_method', heightMethod);
+  renderMethodButtons();
+}
+
+function renderMethodButtons() {
+  ['flight','hip'].forEach(m => {
+    const b = document.getElementById('method-' + m);
+    if (!b) return;
+    const on = m === heightMethod;
+    b.style.background  = on ? 'rgba(79,142,255,0.15)' : 'transparent';
+    b.style.color       = on ? 'var(--blue)' : 'var(--muted)';
+    b.style.borderColor = on ? 'var(--blue)' : 'var(--brd)';
+  });
+}
+document.addEventListener('DOMContentLoaded', renderMethodButtons);
 
 function _resetBaseline() {
   baselineY=null; baselineYSamples=[]; baselineBuffer=[];
   baselineAnkleY=null; baselineAnkleSamples=[];
+  baselineFootY=null; baselineFootSamples=[]; footTrack=[];
   baselineHeadY=null; headYSamples=[]; athleteHeightNorm=null;
   hipYSmoothed=null; headYSmoothed=null;
   setStatus('⚠ Atleta uscito — ricalibrazione...', 'run');
@@ -541,7 +658,7 @@ function updateStats() {
   }
 }
 
-function addJumpItem(h, best, flightMs, approachSpd) {
+function addJumpItem(h, best, flightMs, approachSpd, method) {
   const list=document.getElementById('jumpList');
   const ph=list.querySelector('div:not(.jitem)'); if(ph) ph.remove();
   const el=document.createElement('div');
@@ -550,7 +667,7 @@ function addJumpItem(h, best, flightMs, approachSpd) {
     <div>
       <span class="j-num">SALTO #${jumpCount}</span>
       <div style="font-family:'JetBrains Mono',monospace;font-size:0.55rem;color:var(--muted);margin-top:2px;">
-        ${flightMs?'⏱ '+flightMs+'ms':''}${flightMs&&approachSpd?' · ':''}${approachSpd?'💨 '+approachSpd+'m/s':''}
+        ${method==='flight'?'⏱ volo':'📏 anca'}${flightMs?' · '+flightMs+'ms':''}${approachSpd?' · 💨 '+approachSpd+'m/s':''}
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
@@ -571,6 +688,7 @@ function saveSession() {
     athleteId:athId, date:new Date().toLocaleDateString('it-IT'),
     dateSort:Date.now(), maxHeight:maxJumpH, avgHeight:avg,
     jumpCount, maxFlightMs, lastApproachSpd,
+    method: sessionMethods.size === 1 ? [...sessionMethods][0] : 'misto',
     note:document.getElementById('sessionNote').value||'',
     jumps:[...jumpListData],
   });
@@ -613,7 +731,11 @@ function resetState() {
   isInAir=false; jumpAirFrames=0; lostFrames=0;
   flightStartTime=null; lastFlightMs=0; maxFlightMs=0; lastApproachSpd=0;
   AIR_THRESH=AIR_THRESH_INIT;
-  cmPerNormUnit=null; refPoint1=null; refPoint2=null; refCalibMode=false;
+  // La calibrazione con l'oggetto NON si azzera qui: prima veniva persa
+  // premendo AVVIA. Si azzera solo con il pulsante RESET della calibrazione.
+  refCalibMode=false;
+  baselineFootY=null; baselineFootSamples=[]; footTrack=[];
+  lastJumpMethod=null; sessionMethods=new Set(); frameT=0;
   canvas.style.cursor=''; canvas.onclick=null; canvas.ontouchend=null;
   jumpHistory=[]; jumpListData=[]; frameCount=0;
   const jl=document.getElementById('jumpList');
