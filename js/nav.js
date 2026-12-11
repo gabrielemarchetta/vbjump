@@ -2,13 +2,13 @@
 // nav.js — Page navigation & routing
 // ══════════════════════════════════════════════════════════
 
-const PARENT_TAB = { compare: 'athletes', training: 'athletes' };
+const PARENT_TAB = { compare: 'athletes' };
 
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('page-' + name).classList.add('active');
-  // Confronto e Allenamento non hanno un tab proprio: si aprono dalla scheda atleta
+  // Il Confronto non ha un tab proprio: si apre dalla scheda atleta
   const tab = document.getElementById('tab-' + name)
            || document.getElementById('tab-' + (PARENT_TAB[name] || ''));
   if (tab) tab.classList.add('active');
@@ -16,11 +16,8 @@ function showPage(name) {
   if (name === 'athletes') renderAthletes();
   if (name === 'analysis') populateAthleteSelect('sessionAthlete');
   if (name === 'ranking')  renderRanking();
-  if (name === 'training') { populateAthleteSelect('trainingAthlete'); renderTraining(); }
   if (name === 'compare')  { populateAthleteSelect('cmpSelect'); populateAthleteSelect2(); renderCompare(); }
   if (name === 'settings') { renderSettings(); updateInfoStats(); }
-  if (name === 'group')    { renderGroup(); }
-  if (name === 'report')   { renderWeeklyReport(); }
 
   window.scrollTo(0, 0);
 }

@@ -11,14 +11,8 @@ const chartCtx = chartC.getContext('2d');
 let pose = null, poseLoaded = false, analyzing = false, rafId = null;
 let frameCount = 0;
 let slowMoFactor = 1.0;
-let correctionFactor = 1.0;
+const correctionFactor = 1.0;
 
-// ── Calibrazione oggetto riferimento ─────────────────────
-let refCalibMode  = false;
-let refPoint1     = null;
-let refPoint2     = null;
-let cmPerNormUnit = null;
-let refObjectCm   = 100;
 
 // ── Baseline ─────────────────────────────────────────────
 let baselineY            = null;
@@ -56,7 +50,6 @@ let hipXHistory = [], lastApproachSpd = 0;
 // Il volo si misura sulle punte dei piedi (landmark 31/32): decollo quando
 // il piede più basso si stacca dal suolo, atterraggio quando lo ritocca.
 const G_ACC          = 9.81;
-let heightMethod     = localStorage.getItem('vbjump_method') || 'flight';
 let frameT           = 0;      // tempo video del frame inviato a MediaPipe
 let footTrack        = [];     // [{t, y}] posizione verticale del piede più basso
 let baselineFootY    = null;
@@ -94,120 +87,6 @@ function handleFile(file) {
 }
 
 // ─────────────────────────────────────────────────────────
-// CALIBRAZIONE OGGETTO RIFERIMENTO
-// ─────────────────────────────────────────────────────────
-function startRefCalib() {
-  if (!videoEl.src || videoEl.src === window.location.href) {
-    showToast('Carica prima un video'); return;
-  }
-  const inp = document.getElementById('refObjectCmInput');
-  refObjectCm   = inp ? (parseInt(inp.value) || 100) : 100;
-  refCalibMode  = true;
-  refPoint1     = null;
-  refPoint2     = null;
-  cmPerNormUnit = null;
-  videoEl.pause();
-
-  // Disegna frame corrente sul canvas — altrimenti è nero
-  canvas.width  = videoEl.videoWidth  || 640;
-  canvas.height = videoEl.videoHeight || 360;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = 'rgba(7,8,13,0.80)';
-  ctx.fillRect(8, 8, 270, 38);
-  ctx.fillStyle = '#ffd166';
-  ctx.font = 'bold 11px JetBrains Mono,monospace';
-  ctx.fillText('👆 TOCCA IL PUNTO PIÙ ALTO', 18, 31);
-
-  canvas.style.cursor = 'crosshair';
-  canvas.onclick      = onCanvasCalibClick;
-  canvas.ontouchend   = onCanvasTouchCalib;
-  setStatus('👆 Tocca il punto PIÙ ALTO dell\'oggetto nel video', 'run');
-  showToast('Tocca il punto più ALTO dell\'oggetto');
-}
-
-function onCanvasCalibClick(e) {
-  if (!refCalibMode) return;
-  const rect = canvas.getBoundingClientRect();
-  handleCalibPoint((e.clientY - rect.top) / rect.height);
-}
-
-function onCanvasTouchCalib(e) {
-  if (!refCalibMode) return;
-  e.preventDefault();
-  const rect  = canvas.getBoundingClientRect();
-  const touch = e.changedTouches[0];
-  handleCalibPoint((touch.clientY - rect.top) / rect.height);
-}
-
-function handleCalibPoint(yNorm) {
-  if (!refPoint1) {
-    refPoint1 = yNorm;
-    // Ridisegna frame + linea punto 1
-    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    const y1 = yNorm * canvas.height;
-    ctx.beginPath(); ctx.strokeStyle='#00e8b0'; ctx.lineWidth=2; ctx.setLineDash([4,3]);
-    ctx.moveTo(0,y1); ctx.lineTo(canvas.width,y1); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle='rgba(0,232,176,0.2)'; ctx.fillRect(0,y1-2,canvas.width,4);
-    ctx.fillStyle='#00e8b0'; ctx.font='bold 11px JetBrains Mono,monospace';
-    ctx.fillText('▲ PUNTO 1', 8, y1-6);
-    ctx.fillStyle='rgba(7,8,13,0.80)'; ctx.fillRect(8,8,270,38);
-    ctx.fillStyle='#ffd166'; ctx.font='bold 11px JetBrains Mono,monospace';
-    ctx.fillText('👆 TOCCA IL PUNTO PIÙ BASSO', 18, 31);
-    setStatus('👆 Ora tocca il punto PIÙ BASSO dell\'oggetto', 'run');
-    showToast('Tocca il punto più BASSO dell\'oggetto');
-  } else {
-    refPoint2 = yNorm;
-    const dist = Math.abs(refPoint2 - refPoint1);
-    if (dist < 0.02) {
-      showToast('❌ Punti troppo vicini, riprova');
-      refPoint1 = null; refPoint2 = null;
-      // Ridisegna per ricominciare
-      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-      ctx.fillStyle='rgba(7,8,13,0.80)'; ctx.fillRect(8,8,270,38);
-      ctx.fillStyle='#ffd166'; ctx.font='bold 11px JetBrains Mono,monospace';
-      ctx.fillText('👆 TOCCA IL PUNTO PIÙ ALTO', 18, 31);
-      setStatus('👆 Tocca il punto PIÙ ALTO dell\'oggetto', 'run');
-      return;
-    }
-    cmPerNormUnit = refObjectCm / dist;
-    refCalibMode  = false;
-    canvas.style.cursor = '';
-    canvas.onclick    = null;
-    canvas.ontouchend = null;
-    // Disegna linea punto 2 e conferma
-    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    const y1 = refPoint1 * canvas.height;
-    const y2 = yNorm * canvas.height;
-    [y1,y2].forEach((y,i) => {
-      ctx.beginPath(); ctx.strokeStyle='#00e8b0'; ctx.lineWidth=2; ctx.setLineDash([4,3]);
-      ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle='#00e8b0'; ctx.font='bold 10px JetBrains Mono,monospace';
-      ctx.fillText(i===0?'▲ TOP':'▼ BOTTOM', 8, y+(i===0?-5:14));
-    });
-    // Freccia verticale
-    ctx.beginPath(); ctx.strokeStyle='#ffd166'; ctx.lineWidth=2;
-    ctx.moveTo(canvas.width/2, y1); ctx.lineTo(canvas.width/2, y2); ctx.stroke();
-    ctx.fillStyle='rgba(7,8,13,0.85)'; ctx.fillRect(8,8,280,38);
-    ctx.fillStyle='#00e8b0'; ctx.font='bold 11px JetBrains Mono,monospace';
-    ctx.fillText(`✅ ${refObjectCm}cm = scala ok!`, 18, 31);
-    const dispEl = document.getElementById('calibScaleDisplay');
-    if (dispEl) dispEl.textContent = `✓ ${refObjectCm}cm calibrati`;
-    setStatus(`✅ Calibrato! Scala: ${cmPerNormUnit.toFixed(0)} cm/unità`, 'ok');
-    showToast(`✅ Calibrazione OK! ${refObjectCm}cm rilevati`);
-    if (navigator.vibrate) navigator.vibrate([100,50,100]);
-  }
-}
-
-function resetRefCalib() {
-  cmPerNormUnit = null; refPoint1 = null; refPoint2 = null; refCalibMode = false;
-  canvas.style.cursor = ''; canvas.onclick = null; canvas.ontouchend = null;
-  const d = document.getElementById('calibScaleDisplay');
-  if (d) d.textContent = 'non calibrato';
-  showToast('Calibrazione resettata');
-}
-
-// ─────────────────────────────────────────────────────────
 // SETUP
 // ─────────────────────────────────────────────────────────
 function setSlowMoFactor() {
@@ -222,18 +101,11 @@ function setSlowMoFactor() {
   }
 }
 
-function setCorrectionFactor(val) {
-  correctionFactor = parseFloat(val) || 1.0;
-  const d = document.getElementById('corrFactorDisplay');
-  if (d) d.textContent = 'fattore ×' + correctionFactor.toFixed(2);
-}
-
 async function startAnalysis() {
   if (analyzing) return;
   await loadMP();
   resetState();
   setSlowMoFactor();
-  correctionFactor = parseFloat(document.getElementById('corrFactorInput')?.value || '1.0') || 1.0;
   resetCalibrationBar();
   analyzing = true;
   videoEl.currentTime = 0;
@@ -374,9 +246,8 @@ function onPoseResults(results) {
 
   // ── SCALA ────────────────────────────────────────────
   let scale;
-  if (cmPerNormUnit !== null) {
-    scale = cmPerNormUnit;
-  } else {
+  {
+    // Stima grezza (solo ripiego quando i piedi non si vedono): altezza atleta / 0.52
     const athId = document.getElementById('sessionAthlete').value;
     const ath   = athId ? getAthleteById(athId) : null;
     const athH  = (ath && ath.height) ? parseInt(ath.height) : 180;
@@ -411,14 +282,6 @@ function onPoseResults(results) {
         jumpPeakNorm    = 0;
         flightStartTime = videoEl.currentTime;
         AIR_THRESH      = AIR_THRESH_GAME;
-        // Approch speed
-        const now = videoEl.currentTime;
-        const w05 = hipXHistory.filter(p => now-p.t<=0.6 && now-p.t>0.05);
-        if (w05.length >= 2) {
-          const dx = Math.abs(w05[w05.length-1].x - w05[0].x) * 4.0;
-          const dt = (w05[w05.length-1].t - w05[0].t) * slowMoFactor;
-          if (dt > 0) lastApproachSpd = Math.round(dx/dt*10)/10;
-        }
       }
     }
     if (isInAir) jumpPeakNorm = Math.max(jumpPeakNorm, elevNorm);
@@ -455,9 +318,8 @@ function _landingDetected() {
   if (!isInAir || jumpPeakNorm <= 0) { isInAir=false; jumpAirFrames=0; return; }
 
   let scale;
-  if (cmPerNormUnit !== null) {
-    scale = cmPerNormUnit;
-  } else {
+  {
+    // Stima grezza (solo ripiego quando i piedi non si vedono): altezza atleta / 0.52
     const athId = document.getElementById('sessionAthlete').value;
     const ath   = athId ? getAthleteById(athId) : null;
     const athH  = (ath && ath.height) ? parseInt(ath.height) : 180;
@@ -478,7 +340,7 @@ function _landingDetected() {
   }
 
   const flightCm = flightSecFeet !== null ? flightHeightCm(flightSecFeet) : null;
-  const useFlight = heightMethod === 'flight' && flightCm !== null;
+  const useFlight = flightCm !== null;
   const heightCm  = useFlight ? flightCm : hipCm;
 
   if (heightCm < 5 || heightCm > 120) { isInAir=false; jumpAirFrames=0; jumpPeakNorm=0; return; }
@@ -547,24 +409,6 @@ function crossTime(a, b, y) {
   return a.t + (b.t - a.t) * (y - a.y) / (b.y - a.y);
 }
 
-function setHeightMethod(m) {
-  heightMethod = m === 'hip' ? 'hip' : 'flight';
-  localStorage.setItem('vbjump_method', heightMethod);
-  renderMethodButtons();
-}
-
-function renderMethodButtons() {
-  ['flight','hip'].forEach(m => {
-    const b = document.getElementById('method-' + m);
-    if (!b) return;
-    const on = m === heightMethod;
-    b.style.background  = on ? 'rgba(79,142,255,0.15)' : 'transparent';
-    b.style.color       = on ? 'var(--blue)' : 'var(--muted)';
-    b.style.borderColor = on ? 'var(--blue)' : 'var(--brd)';
-  });
-}
-document.addEventListener('DOMContentLoaded', renderMethodButtons);
-
 function _resetBaseline() {
   baselineY=null; baselineYSamples=[]; baselineBuffer=[];
   baselineAnkleY=null; baselineAnkleSamples=[];
@@ -608,9 +452,8 @@ function drawHUD(hipX, hipY, elev, calib, noSkeleton, warning) {
     ctx.fillStyle = isInAir?'#00e8b0':'#4f8eff';
     ctx.fillText(isInAir?'▲ IN ARIA — '+elev+' cm':'● A TERRA', 18, 28);
   }
-  const calOk = cmPerNormUnit ? `✓ ref ${Math.round(cmPerNormUnit)}` : 'no ref';
   ctx.fillStyle='#4a5080'; ctx.font='9px JetBrains Mono,monospace';
-  ctx.fillText(`SALTI:${jumpCount}  MAX:${maxJumpH}cm  ${calOk}`, 18, 44);
+  ctx.fillText(`SALTI:${jumpCount}  MAX:${maxJumpH}cm`, 18, 44);
   if (warning) {
     ctx.fillStyle='#ffd166'; ctx.font='8px JetBrains Mono,monospace';
     ctx.fillText(warning, 18, 58);
@@ -638,16 +481,12 @@ function drawChart() {
 function updateStats() {
   const avg = jumpListData.length ? Math.round(jumpListData.reduce((a,b)=>a+b,0)/jumpListData.length) : null;
   document.getElementById('maxJump').innerHTML    = (maxJumpH||'--')+'<span class="st-unit">cm</span>';
-  document.getElementById('curJump').innerHTML    = (curJumpH||'--')+'<span class="st-unit">cm</span>';
   document.getElementById('jumpCount').textContent = jumpCount;
   document.getElementById('avgJump').innerHTML    = (avg||'--')+'<span class="st-unit">cm</span>';
   document.getElementById('flightTime').innerHTML = (lastFlightMs||'--')+'<span class="st-unit">ms</span>';
-  document.getElementById('approachSpeed').innerHTML = (lastApproachSpd||'--')+'<span class="st-unit">m/s</span>';
   const r = maxJumpH>=60?'🏆 Eccellente':maxJumpH>=45?'✅ Buono':maxJumpH>=30?'📈 Nella media':'🔄 In analisi';
   document.getElementById('maxBadge').textContent  = maxJumpH ? r : 'In attesa';
-  document.getElementById('curBadge').textContent  = isInAir ? '🔴 IN ARIA' : '⚫ A TERRA';
   if (lastFlightMs) document.getElementById('flightSub').textContent = `max: ${maxFlightMs}ms`;
-  if (lastApproachSpd) document.getElementById('approachSub').textContent = lastApproachSpd>3?'🔥 Esplosiva':'💨 Moderata';
   if (jumpListData.length>=4) {
     const half=Math.floor(jumpListData.length/2);
     const a1=jumpListData.slice(0,half).reduce((a,b)=>a+b,0)/half;
@@ -667,7 +506,7 @@ function addJumpItem(h, best, flightMs, approachSpd, method) {
     <div>
       <span class="j-num">SALTO #${jumpCount}</span>
       <div style="font-family:'JetBrains Mono',monospace;font-size:0.55rem;color:var(--muted);margin-top:2px;">
-        ${method==='flight'?'⏱ volo':'📏 anca'}${flightMs?' · '+flightMs+'ms':''}${approachSpd?' · 💨 '+approachSpd+'m/s':''}
+        ${method==='flight'?'⏱ volo':'📏 anca'}${flightMs?' · '+flightMs+'ms':''}
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
@@ -731,12 +570,8 @@ function resetState() {
   isInAir=false; jumpAirFrames=0; lostFrames=0;
   flightStartTime=null; lastFlightMs=0; maxFlightMs=0; lastApproachSpd=0;
   AIR_THRESH=AIR_THRESH_INIT;
-  // La calibrazione con l'oggetto NON si azzera qui: prima veniva persa
-  // premendo AVVIA. Si azzera solo con il pulsante RESET della calibrazione.
-  refCalibMode=false;
   baselineFootY=null; baselineFootSamples=[]; footTrack=[];
   lastJumpMethod=null; sessionMethods=new Set(); frameT=0;
-  canvas.style.cursor=''; canvas.onclick=null; canvas.ontouchend=null;
   jumpHistory=[]; jumpListData=[]; frameCount=0;
   const jl=document.getElementById('jumpList');
   if(jl) jl.innerHTML='<div style="text-align:center;padding:16px;font-family:\'JetBrains Mono\',monospace;font-size:0.65rem;color:var(--muted);">Nessun salto ancora</div>';
@@ -758,8 +593,6 @@ function resetAnalysis() {
   document.getElementById('analyzeBtn').disabled=false;
   document.getElementById('dot2').classList.remove('live');
   resetCalibrationBar();
-  const slider=document.getElementById('corrFactorInput');
-  if(slider){slider.value='1.0'; setCorrectionFactor('1.0');}
   setStatus('Pronto. Seleziona framerate e premi AVVIA.','');
 }
 
