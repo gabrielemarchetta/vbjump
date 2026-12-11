@@ -148,10 +148,3 @@ function goToCompare(athId) {
   renderCompare();
 }
 
-// ── Navigate to training plan with athlete pre-selected ──
-function goToTraining(athId) {
-  showPage('training');
-  const sel = document.getElementById('trainingAthlete');
-  if (sel) sel.value = athId;
-  renderTraining();
-}

@@ -38,11 +38,9 @@
   <div class="page-hd"><div class="page-title">ANALISI</div><div class="page-sub">CARICA VIDEO E MISURA IL SALTO</div></div>
   <div class="stats-strip">
     <div class="stat-tile st-blue"><div class="st-lbl">MAX ELEVAZIONE</div><div class="st-val" id="maxJump">--<span class="st-unit">cm</span></div><div class="st-sub" id="maxBadge">In attesa</div></div>
-    <div class="stat-tile st-green"><div class="st-lbl">SALTO CORRENTE</div><div class="st-val" id="curJump">--<span class="st-unit">cm</span></div><div class="st-sub" id="curBadge">—</div></div>
     <div class="stat-tile st-red"><div class="st-lbl">SALTI TOTALI</div><div class="st-val" id="jumpCount">0</div><div class="st-sub">sessione</div></div>
     <div class="stat-tile st-yellow"><div class="st-lbl">MEDIA</div><div class="st-val" id="avgJump">--<span class="st-unit">cm</span></div><div class="st-sub" id="fatigueBadge">sessione</div></div>
     <div class="stat-tile st-green"><div class="st-lbl">TEMPO DI VOLO</div><div class="st-val" id="flightTime">--<span class="st-unit">ms</span></div><div class="st-sub" id="flightSub">ultimo salto</div></div>
-    <div class="stat-tile st-blue"><div class="st-lbl">VEL. RINCORSA</div><div class="st-val" id="approachSpeed">--<span class="st-unit">m/s</span></div><div class="st-sub" id="approachSub">stima</div></div>
   </div>
   <div id="uploadWrap">
     <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
@@ -64,60 +62,6 @@
         <div class="canvas-wrap"><canvas id="outputCanvas"></canvas></div>
       </div>
     </div>
-    <div class="card" style="margin-top:10px;">
-      <div class="card-hd"><span class="card-lbl">⚡ PROFILO ELEVAZIONE</span></div>
-      <div class="card-body" style="padding:12px;"><div class="chart-box"><canvas id="heightChart"></canvas></div></div>
-    </div>
-    <div class="card">
-      <div class="card-hd"><span class="card-lbl">SALVA SESSIONE</span></div>
-      <div class="card-body">
-        <div class="fg"><label class="lbl">ATLETA</label><select class="inp" id="sessionAthlete"></select></div>
-        <div class="fg"><label class="lbl">NOTE (opzionale)</label><input class="inp" id="sessionNote" type="text" placeholder="es. Pre-gara, stanco..."></div>
-        <div style="display:flex;gap:10px;">
-          <button class="btn btn-green" style="flex:1;justify-content:center;" id="saveBtn" onclick="saveSession()" disabled>💾 SALVA</button>
-          <button class="btn" id="waBtn" onclick="shareWhatsApp()" disabled
-            style="flex:1;justify-content:center;background:#25D366;color:#fff;border:none;">📤 WHATSAPP</button>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-hd"><span class="card-lbl">STORICO SALTI</span></div>
-      <div class="card-body" style="padding:10px 14px;">
-        <div class="jump-list" id="jumpList"><div style="text-align:center;padding:16px;font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:var(--muted);">Nessun salto ancora</div></div>
-      </div>
-    </div>
-    <!-- Card calibrazione oggetto riferimento -->
-    <div class="card" style="margin-top:10px;">
-      <div class="card-hd">
-        <span class="card-lbl">📏 OGGETTO DI RIFERIMENTO</span>
-        <span id="calibScaleDisplay" style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--muted);">non calibrato</span>
-      </div>
-      <div class="card-body" style="padding:12px 16px;">
-        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;line-height:1.6;">
-          Serve solo per il metodo SPOSTAMENTO ANCA. Metti un oggetto di misura nota vicino all'atleta (cono, bastone, rete). Pausa il video, inserisci la misura e tocca i due estremi nel video. Calibrazione precisa per qualsiasi distanza camera.
-        </div>
-        <div class="fg-row" style="margin-bottom:10px;">
-          <div>
-            <label class="lbl">MISURA OGGETTO (cm)</label>
-            <input class="inp" id="refObjectCmInput" type="number" value="100" min="10" max="500" placeholder="es. 100">
-          </div>
-          <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:6px;">
-            <button class="btn btn-primary btn-sm" onclick="startRefCalib()" style="justify-content:center;">📍 CALIBRA</button>
-            <button class="btn btn-green btn-sm" onclick="promptSaveCalibration()" style="justify-content:center;">💾 SALVA</button>
-            <button class="btn btn-outline btn-sm" onclick="resetRefCalib()" style="justify-content:center;">↺ RESET</button>
-          </div>
-        </div>
-        <div style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--blue);line-height:1.8;">
-          💡 Oggetti utili: Rete = 100cm · Cono = 30cm · Bastone = misura nota
-        </div>
-        <div style="margin-top:10px;">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--muted);
-            letter-spacing:2px;margin-bottom:8px;">CALIBRAZIONI SALVATE</div>
-          <div id="calibStoreWrap"></div>
-        </div>
-      </div>
-    </div>
-
     <!-- Barra progresso calibrazione -->
     <div id="calibBarWrap" style="margin-bottom:8px;padding:10px 14px;
       background:rgba(0,0,0,0.3);border:1px solid var(--brd);border-radius:7px;">
@@ -135,31 +79,6 @@
     </div>
 
     <div class="status" id="statusBar">Pronto. Premi AVVIA ANALISI.</div>
-
-    <!-- Metodo di misura -->
-    <div class="card" style="margin-top:10px;">
-      <div class="card-hd"><span class="card-lbl">📐 METODO DI MISURA</span></div>
-      <div class="card-body" style="padding:10px 14px;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <button onclick="setHeightMethod('flight')" id="method-flight"
-            style="padding:8px 4px;border-radius:6px;border:1px solid var(--blue);
-            background:rgba(79,142,255,0.15);color:var(--blue);font-family:'JetBrains Mono',monospace;
-            font-size:0.6rem;cursor:pointer;letter-spacing:1px;">
-            ⏱ TEMPO DI VOLO<br><span style="font-size:0.55rem;">consigliato</span>
-          </button>
-          <button onclick="setHeightMethod('hip')" id="method-hip"
-            style="padding:8px 4px;border-radius:6px;border:1px solid var(--brd);
-            background:transparent;color:var(--muted);font-family:'JetBrains Mono',monospace;
-            font-size:0.6rem;cursor:pointer;letter-spacing:1px;">
-            📏 SPOSTAMENTO ANCA<br><span style="font-size:0.55rem;">richiede calibrazione</span>
-          </button>
-        </div>
-        <div style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:var(--muted);margin-top:8px;line-height:1.6;">
-          💡 Tempo di volo: altezza = g·t²/8, non serve calibrare. Servono piedi sempre visibili e il framerate giusto qui sotto.
-          Se i piedi non si vedono bene, per quel salto l'app usa le anche (lo vedi nello storico: ⏱ volo / 📏 anca).
-        </div>
-      </div>
-    </div>
 
     <!-- Selettore framerate video -->
     <div class="card" style="margin-top:10px;">
@@ -198,63 +117,40 @@
       </div>
     </div>
 
-    <!-- Fattore correzione fine -->
-    <div class="card" style="margin-top:10px;">
-      <div class="card-hd">
-        <span class="card-lbl">🎯 CALIBRAZIONE FINE</span>
-        <span id="corrFactorDisplay" style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--blue);">fattore ×1.00</span>
-      </div>
-      <div class="card-body" style="padding:12px 16px;">
-        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;line-height:1.6;">
-          Vale solo per il metodo SPOSTAMENTO ANCA. Se conosci l'elevazione reale dell'atleta (es. da test con metro o saltimetro), regola qui per calibrare con precisione.
-        </div>
-        <input type="range" id="corrFactorInput" min="0.5" max="2.0" step="0.05" value="1.0"
-          oninput="setCorrectionFactor(this.value)"
-          style="width:100%;accent-color:var(--blue);margin-bottom:8px;">
-        <div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:var(--muted);">
-          <span>×0.5 (dimezza)</span><span>×1.0 (default)</span><span>×2.0 (raddoppia)</span>
-        </div>
-        <div style="margin-top:10px;padding:8px;background:rgba(79,142,255,0.06);border:1px solid rgba(79,142,255,0.2);border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--blue);line-height:1.8;">
-          💡 Calibra una volta sola con atleta di cui conosci il salto reale:<br>
-          · App dà 40cm, reale 60cm → ×1.50<br>
-          · App dà 50cm, reale 60cm → ×1.20<br>
-          · App dà 56cm, reale 56cm → ×1.00 ✓<br>
-          · Poi usa sempre lo stesso fattore e distanza
-        </div>
-      </div>
-    </div>
-
     <div style="display:flex;gap:10px;margin-top:10px;">
       <button class="btn btn-primary" style="flex:1;justify-content:center;" id="analyzeBtn" onclick="startAnalysis()">▶ AVVIA ANALISI</button>
       <button class="btn btn-outline btn-sm" onclick="openModal('guideModal')" title="Guida ripresa">📖</button>
       <button class="btn btn-outline btn-sm" onclick="resetAnalysis()">✕</button>
     </div>
+    <div class="card" style="margin-top:10px;">
+      <div class="card-hd"><span class="card-lbl">⚡ PROFILO ELEVAZIONE</span></div>
+      <div class="card-body" style="padding:12px;"><div class="chart-box"><canvas id="heightChart"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><span class="card-lbl">SALVA SESSIONE</span></div>
+      <div class="card-body">
+        <div class="fg"><label class="lbl">ATLETA</label><select class="inp" id="sessionAthlete"></select></div>
+        <div class="fg"><label class="lbl">NOTE (opzionale)</label><input class="inp" id="sessionNote" type="text" placeholder="es. Pre-gara, stanco..."></div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-green" style="flex:1;justify-content:center;" id="saveBtn" onclick="saveSession()" disabled>💾 SALVA</button>
+          <button class="btn" id="waBtn" onclick="shareWhatsApp()" disabled
+            style="flex:1;justify-content:center;background:#25D366;color:#fff;border:none;">📤 WHATSAPP</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><span class="card-lbl">STORICO SALTI</span></div>
+      <div class="card-body" style="padding:10px 14px;">
+        <div class="jump-list" id="jumpList"><div style="text-align:center;padding:16px;font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:var(--muted);">Nessun salto ancora</div></div>
+      </div>
+    </div>
   </div>
-</div>
-
-<!-- ═══ GRUPPO ═══ -->
-<div class="page" id="page-group">
-  <div class="page-hd"><div class="page-title">GRUPPO</div><div class="page-sub">SESSIONE ALLENAMENTO SQUADRA</div></div>
-  <div id="groupContent"></div>
-</div>
-
-<!-- ═══ REPORT ═══ -->
-<div class="page" id="page-report">
-  <div class="page-hd"><div class="page-title">REPORT</div><div class="page-sub">ANDAMENTO SETTIMANALE TEAM</div></div>
-  <div id="weeklyContent"></div>
 </div>
 
 <!-- ═══ RANKING ═══ -->
 <div class="page" id="page-ranking">
   <div class="page-hd"><div class="page-title">CLASSIFICA</div><div class="page-sub">RANKING TEAM PER ELEVAZIONE</div></div>
   <div id="rankingContent"></div>
-</div>
-
-<!-- ═══ SCHEDA ═══ -->
-<div class="page" id="page-training">
-  <div class="page-hd"><div class="page-title">SCHEDA</div><div class="page-sub">ALLENAMENTO PERSONALIZZATO</div></div>
-  <div class="fg"><label class="lbl">ATLETA</label><select class="inp" id="trainingAthlete" onchange="renderTraining()"><option value="">— Seleziona atleta —</option></select></div>
-  <div id="trainingContent"></div>
 </div>
 
 <!-- ═══ CONFRONTO ═══ -->
@@ -335,9 +231,7 @@
 <nav class="bottom-nav">
   <button class="nav-tab active" id="tab-athletes" onclick="showPage('athletes')"><span class="ni">👥</span>ATLETI</button>
   <button class="nav-tab" id="tab-analysis" onclick="showPage('analysis')"><span class="ni">🎬</span>ANALISI</button>
-  <button class="nav-tab" id="tab-group" onclick="showPage('group')"><span class="ni">🏐</span>GRUPPO</button>
   <button class="nav-tab" id="tab-ranking" onclick="showPage('ranking')"><span class="ni">🏆</span>RANKING</button>
-  <button class="nav-tab" id="tab-report" onclick="showPage('report')"><span class="ni">📈</span>REPORT</button>
   <button class="nav-tab" id="tab-settings" onclick="showPage('settings')"><span class="ni">⚙️</span>CLUB</button>
 </nav>
 
@@ -367,40 +261,6 @@
       <button class="btn btn-red btn-sm" id="aDeleteBtn" style="display:none;" onclick="confirmDeleteAthlete()">🗑</button>
       <button class="btn btn-outline btn-sm" style="flex:1;justify-content:center;" onclick="closeModal('modalAthlete')">ANNULLA</button>
       <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" id="aSaveBtn" onclick="saveAthlete()">CREA ✓</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ MODAL: TIMER ═══ -->
-<div class="modal-ov" id="timerModal">
-  <div class="modal" style="text-align:center;">
-    <div class="modal-handle"></div>
-    <div class="modal-title" id="timerLabel" style="font-size:1rem;letter-spacing:2px;">RECUPERO</div>
-    <input type="hidden" id="timerMaxSec" value="120">
-
-    <!-- SVG ring -->
-    <div style="position:relative;width:140px;height:140px;margin:16px auto;">
-      <svg width="140" height="140" style="transform:rotate(-90deg);">
-        <circle cx="70" cy="70" r="54" fill="none" stroke="var(--brd)" stroke-width="8"/>
-        <circle id="timerRing" cx="70" cy="70" r="54" fill="none"
-          stroke="var(--green)" stroke-width="8" stroke-linecap="round"
-          style="transition:stroke-dashoffset 1s linear;"/>
-      </svg>
-      <div id="timerDisplay" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-        font-family:'Bebas Neue',sans-serif;font-size:2.8rem;color:var(--green);letter-spacing:2px;">
-        2:00
-      </div>
-    </div>
-
-    <div style="display:flex;gap:8px;justify-content:center;margin-bottom:12px;">
-      <button onclick="addTimerSeconds(-15)" class="btn btn-outline btn-sm">-15s</button>
-      <button onclick="addTimerSeconds(15)" class="btn btn-outline btn-sm">+15s</button>
-    </div>
-
-    <div style="display:flex;gap:10px;">
-      <button class="btn btn-outline btn-sm" onclick="resetTimer()" style="flex:1;justify-content:center;">↺ RESET</button>
-      <button class="btn btn-primary" id="timerStartBtn" onclick="startPauseTimer()" style="flex:2;justify-content:center;">▶ START</button>
-      <button class="btn btn-outline btn-sm" onclick="closeTimer()" style="flex:1;justify-content:center;">✕</button>
     </div>
   </div>
 </div>
@@ -559,17 +419,11 @@
 <script src="js/analysis.js"></script>
 <script src="js/compare.js"></script>
 <script src="js/ranking.js"></script>
-<script src="js/training.js"></script>
 <script src="js/pdf.js"></script>
-<script src="js/timer.js"></script>
 <script src="js/settings.js"></script>
-<script src="js/calib_store.js"></script>
-<script src="js/session_group.js"></script>
-<script src="js/weekly_report.js"></script>
 <script>
   renderAthletes();
   applyClubBranding();
-  setTimeout(() => renderCalibStore(), 100);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

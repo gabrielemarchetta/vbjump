@@ -2,7 +2,7 @@
 // Strategia "prima la rete": con connessione si usa sempre l'ultima versione
 // pubblicata, senza rete si usa la copia in cache. Così gli aggiornamenti
 // arrivano subito e non serve ricordarsi di cambiare il nome della cache.
-const CACHE = 'vbjump-v6';
+const CACHE = 'vbjump-v7';
 const CORE = [
   './',
   './index.html',
@@ -14,13 +14,8 @@ const CORE = [
   './js/analysis.js',
   './js/compare.js',
   './js/ranking.js',
-  './js/training.js',
   './js/pdf.js',
-  './js/timer.js',
   './js/settings.js',
-  './js/calib_store.js',
-  './js/session_group.js',
-  './js/weekly_report.js',
   './manifest.json',
   './assets/icon-192.png',
   './assets/icon-512.png',
