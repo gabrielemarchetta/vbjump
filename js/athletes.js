@@ -58,7 +58,14 @@ function renderAthletes() {
         </div>
       </div>` : ''}
 
-      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+        <button
+          onclick="event.stopPropagation(); goToTraining('${a.id}')"
+          style="background:transparent;border:1px solid var(--brd2);color:var(--muted);
+            border-radius:5px;padding:5px 12px;font-family:'JetBrains Mono',monospace;
+            font-size:0.6rem;cursor:pointer;letter-spacing:1px;">
+          🏋 ALLENAMENTO
+        </button>
         <button
           onclick="event.stopPropagation(); openEditAthlete('${a.id}')"
           style="background:transparent;border:1px solid var(--brd2);color:var(--muted);

@@ -94,7 +94,7 @@
       </div>
       <div class="card-body" style="padding:12px 16px;">
         <div style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;line-height:1.6;">
-          Metti un oggetto di misura nota vicino all'atleta (cono, bastone, rete). Pausa il video, inserisci la misura e tocca i due estremi nel video. Calibrazione precisa per qualsiasi distanza camera.
+          Serve solo per il metodo SPOSTAMENTO ANCA. Metti un oggetto di misura nota vicino all'atleta (cono, bastone, rete). Pausa il video, inserisci la misura e tocca i due estremi nel video. Calibrazione precisa per qualsiasi distanza camera.
         </div>
         <div class="fg-row" style="margin-bottom:10px;">
           <div>
@@ -135,6 +135,31 @@
     </div>
 
     <div class="status" id="statusBar">Pronto. Premi AVVIA ANALISI.</div>
+
+    <!-- Metodo di misura -->
+    <div class="card" style="margin-top:10px;">
+      <div class="card-hd"><span class="card-lbl">📐 METODO DI MISURA</span></div>
+      <div class="card-body" style="padding:10px 14px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button onclick="setHeightMethod('flight')" id="method-flight"
+            style="padding:8px 4px;border-radius:6px;border:1px solid var(--blue);
+            background:rgba(79,142,255,0.15);color:var(--blue);font-family:'JetBrains Mono',monospace;
+            font-size:0.6rem;cursor:pointer;letter-spacing:1px;">
+            ⏱ TEMPO DI VOLO<br><span style="font-size:0.55rem;">consigliato</span>
+          </button>
+          <button onclick="setHeightMethod('hip')" id="method-hip"
+            style="padding:8px 4px;border-radius:6px;border:1px solid var(--brd);
+            background:transparent;color:var(--muted);font-family:'JetBrains Mono',monospace;
+            font-size:0.6rem;cursor:pointer;letter-spacing:1px;">
+            📏 SPOSTAMENTO ANCA<br><span style="font-size:0.55rem;">richiede calibrazione</span>
+          </button>
+        </div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.58rem;color:var(--muted);margin-top:8px;line-height:1.6;">
+          💡 Tempo di volo: altezza = g·t²/8, non serve calibrare. Servono piedi sempre visibili e il framerate giusto qui sotto.
+          Se i piedi non si vedono bene, per quel salto l'app usa le anche (lo vedi nello storico: ⏱ volo / 📏 anca).
+        </div>
+      </div>
+    </div>
 
     <!-- Selettore framerate video -->
     <div class="card" style="margin-top:10px;">
@@ -181,7 +206,7 @@
       </div>
       <div class="card-body" style="padding:12px 16px;">
         <div style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;line-height:1.6;">
-          Se conosci l'elevazione reale dell'atleta (es. da test con metro o saltimetro), regola qui per calibrare con precisione.
+          Vale solo per il metodo SPOSTAMENTO ANCA. Se conosci l'elevazione reale dell'atleta (es. da test con metro o saltimetro), regola qui per calibrare con precisione.
         </div>
         <input type="range" id="corrFactorInput" min="0.5" max="2.0" step="0.05" value="1.0"
           oninput="setCorrectionFactor(this.value)"

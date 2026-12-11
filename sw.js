@@ -1,22 +1,29 @@
-const CACHE = 'vbjump-v5';
+// Service worker VBJump.
+// Strategia "prima la rete": con connessione si usa sempre l'ultima versione
+// pubblicata, senza rete si usa la copia in cache. Così gli aggiornamenti
+// arrivano subito e non serve ricordarsi di cambiare il nome della cache.
+const CACHE = 'vbjump-v6';
 const CORE = [
-  'https://gabrielemarchetta.github.io/vbjump/',
-  'https://gabrielemarchetta.github.io/vbjump/index.html',
-  'https://gabrielemarchetta.github.io/vbjump/css/style.css',
-  'https://gabrielemarchetta.github.io/vbjump/js/db.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/ui.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/nav.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/athletes.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/analysis.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/compare.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/ranking.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/training.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/pdf.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/timer.js',
-  'https://gabrielemarchetta.github.io/vbjump/js/settings.js',
-  'https://gabrielemarchetta.github.io/vbjump/manifest.json',
-  'https://gabrielemarchetta.github.io/vbjump/assets/icon-192.png',
-  'https://gabrielemarchetta.github.io/vbjump/assets/icon-512.png',
+  './',
+  './index.html',
+  './css/style.css',
+  './js/db.js',
+  './js/ui.js',
+  './js/nav.js',
+  './js/athletes.js',
+  './js/analysis.js',
+  './js/compare.js',
+  './js/ranking.js',
+  './js/training.js',
+  './js/pdf.js',
+  './js/timer.js',
+  './js/settings.js',
+  './js/calib_store.js',
+  './js/session_group.js',
+  './js/weekly_report.js',
+  './manifest.json',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
 ];
 
 self.addEventListener('install', e => {
@@ -37,16 +44,18 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Solo i file dell'app: le librerie esterne (MediaPipe, jsPDF) vanno direttamente in rete
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      const network = fetch(e.request).then(res => {
-        if (res && res.status === 200) {
-          caches.open(CACHE).then(c => c.put(e.request, res.clone()));
-        }
-        return res;
-      }).catch(() => cached);
-      return e.request.url.includes('.html') || e.request.url.endsWith('/')
-        ? network : cached || network;
-    })
+    fetch(e.request).then(res => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+      }
+      return res;
+    }).catch(() =>
+      caches.match(e.request, { ignoreSearch: true })
+        .then(cached => cached || (e.request.mode === 'navigate' ? caches.match('./index.html') : undefined))
+    )
   );
 });

@@ -2,11 +2,16 @@
 // nav.js — Page navigation & routing
 // ══════════════════════════════════════════════════════════
 
+const PARENT_TAB = { compare: 'athletes', training: 'athletes' };
+
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('page-' + name).classList.add('active');
-  document.getElementById('tab-'  + name).classList.add('active');
+  // Confronto e Allenamento non hanno un tab proprio: si aprono dalla scheda atleta
+  const tab = document.getElementById('tab-' + name)
+           || document.getElementById('tab-' + (PARENT_TAB[name] || ''));
+  if (tab) tab.classList.add('active');
 
   if (name === 'athletes') renderAthletes();
   if (name === 'analysis') populateAthleteSelect('sessionAthlete');
