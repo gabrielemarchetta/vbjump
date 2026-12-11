@@ -219,6 +219,15 @@ select.inp  { cursor:pointer; }
 .status     { padding:10px 14px; background:rgba(0,0,0,0.3); border:1px solid var(--brd); border-radius:7px; font-family:'JetBrains Mono',monospace; font-size:0.68rem; color:var(--muted); }
 .status.ok  { color:var(--green); }
 .status.run { color:var(--blue); }
+.status.err { color:var(--red); border-color:var(--red); }
+.status.warn { color:var(--yellow); }
+.quality { margin-top:8px; padding:12px 14px; border-radius:7px; border:1px solid var(--brd); font-size:0.8rem; line-height:1.5; }
+.quality.err  { border-color:var(--red); background:rgba(255,95,126,0.08); }
+.quality.warn { border-color:var(--yellow); background:rgba(255,209,102,0.08); }
+.quality .q-title { font-family:'JetBrains Mono',monospace; font-size:0.65rem; letter-spacing:2px; margin-bottom:8px; }
+.quality.err .q-title { color:var(--red); } .quality.warn .q-title { color:var(--yellow); }
+.quality .q-item { margin-bottom:8px; }
+.quality .q-fix { color:var(--muted); margin-left:12px; }
 
 /* ══════════════════════════════════════════
    COMPARE

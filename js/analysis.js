@@ -55,6 +55,16 @@ let footTrack        = [];     // [{t, y}] posizione verticale del piede più ba
 let baselineFootY    = null;
 let baselineFootSamples = [];
 let lastJumpMethod   = null;
+
+// ── Controllo qualità del video ──────────────────────────
+// Raccoglie segnali durante l'analisi; a fine video spiega perché la misura
+// non è affidabile invece di mostrare 0 cm.
+const ANALYSIS_RATE = 0.35;   // il video gira più lento così MediaPipe non salta frame
+let Q = null;
+function newQuality() {
+  return { frames:0, noPose:0, lowVis:0, edge:0, switches:0, bodyH:[],
+           lastX:null, lastT:null, firstT:null, endT:null, hipJumps:0 };
+}
 let sessionMethods   = new Set();
 
 // ─────────────────────────────────────────────────────────
@@ -108,7 +118,10 @@ async function startAnalysis() {
   setSlowMoFactor();
   resetCalibrationBar();
   analyzing = true;
+  Q = newQuality();
+  hideQuality();
   videoEl.currentTime = 0;
+  videoEl.playbackRate = ANALYSIS_RATE;
   document.getElementById('analyzeBtn').disabled = true;
   setStatus('⏳ Calibrazione — mantieni l\'atleta fermo nel frame...', 'run');
   document.getElementById('dot2').classList.add('live');
@@ -136,8 +149,14 @@ function onPoseResults(results) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
   frameCount++;
+  if (Q) {
+    Q.frames++;
+    if (Q.firstT === null) Q.firstT = frameT;
+    Q.endT = frameT;
+  }
 
   if (!results.poseLandmarks) {
+    if (Q) Q.noPose++;
     lostFrames++;
     if (lostFrames > MAX_LOST && isInAir) _landingDetected();
     if (lostFrames > 60 && baselineY !== null) _resetBaseline();
@@ -150,6 +169,7 @@ function onPoseResults(results) {
   const vis = (lH.visibility + rH.visibility) / 2;
 
   if (vis < MIN_VIS) {
+    if (Q) Q.lowVis++;
     lostFrames++;
     if (lostFrames > MAX_LOST && isInAir) _landingDetected();
     if (window.drawConnectors && window.POSE_CONNECTIONS)
@@ -159,6 +179,15 @@ function onPoseResults(results) {
   }
 
   lostFrames = 0;
+  if (Q) {
+    const hx = (lH.x + rH.x) / 2;
+    if (hx < 0.08 || hx > 0.92) Q.edge++;
+    // Salto improvviso di posizione = MediaPipe è passato a un'altra persona
+    if (Q.lastX !== null && Math.abs(hx - Q.lastX) > 0.25 && (frameT - Q.lastT) < 0.4 * slowMoFactor) Q.switches++;
+    Q.lastX = hx; Q.lastT = frameT;
+    const fy = Math.max(lm[31].y, lm[32].y);
+    if (lm[0].visibility > 0.5) Q.bodyH.push(fy - lm[0].y);
+  }
 
   if (window.drawConnectors && window.POSE_CONNECTIONS) {
     drawConnectors(ctx, lm, POSE_CONNECTIONS, { color:'rgba(79,142,255,0.6)', lineWidth:2 });
@@ -347,6 +376,7 @@ function _landingDetected() {
 
   if (lastFlightMs > maxFlightMs) maxFlightMs = lastFlightMs;
   lastJumpMethod = useFlight ? 'flight' : 'hip';
+  if (Q && !useFlight) Q.hipJumps++;
   sessionMethods.add(lastJumpMethod);
 
   jumpCount++;
@@ -584,6 +614,8 @@ function resetState() {
 function resetAnalysis() {
   analyzing=false; cancelAnimationFrame(rafId);
   videoEl.pause();
+  videoEl.playbackRate=1;
+  Q=null; hideQuality();
   if(videoEl.src && videoEl.src.startsWith('blob:')) URL.revokeObjectURL(videoEl.src);
   videoEl.src='';
   const fi=document.getElementById('fileInput'); if(fi) fi.value='';
@@ -598,12 +630,87 @@ function resetAnalysis() {
 
 function finishAnalysis() {
   analyzing=false; cancelAnimationFrame(rafId);
+  videoEl.playbackRate = 1;
   document.getElementById('analyzeBtn').disabled=false;
   document.getElementById('dot2').classList.remove('live');
+
+  const q = evaluateQuality();
+  const usable = jumpListData.length > 0 && !q.blocking;
   const hasAth=document.getElementById('sessionAthlete').value;
-  if(hasAth&&jumpListData.length) document.getElementById('saveBtn').disabled=false;
-  const wb=document.getElementById('waBtn'); if(wb&&jumpListData.length) wb.disabled=false;
-  setStatus(`✓ Analisi completata — ${jumpCount} salti, max ${maxJumpH}cm`,'ok');
+  document.getElementById('saveBtn').disabled = !(hasAth && usable);
+  const wb=document.getElementById('waBtn'); if(wb) wb.disabled = !usable;
+
+  if (!jumpListData.length) {
+    setStatus('❌ Nessun salto misurato — leggi sotto il perché', 'err');
+  } else if (q.blocking) {
+    setStatus(`❌ Video non affidabile: ${jumpCount} salti trovati ma le misure non sono valide`, 'err');
+    document.getElementById('jumpList').style.opacity = '0.35';
+  } else if (q.issues.length) {
+    setStatus(`⚠ ${jumpCount} salti, max ${maxJumpH}cm — controlla gli avvisi sotto`, 'warn');
+  } else {
+    setStatus(`✓ Analisi completata — ${jumpCount} salti, max ${maxJumpH}cm`,'ok');
+  }
+  showQuality(q, jumpListData.length);
+}
+
+// Traduce i segnali raccolti in motivi comprensibili + cosa fare.
+// blocking = la misura non va usata.
+function evaluateQuality() {
+  const issues = [];
+  if (!Q || !Q.frames) return { blocking:true, issues:[{ blocking:true,
+    msg:'Il video non è stato analizzato.', fix:'Ricarica il video e premi AVVIA ANALISI.' }] };
+  const pct = n => Math.round(100 * n / Q.frames);
+  const lost = Q.noPose + Q.lowVis;
+  const sorted = [...Q.bodyH].sort((a,b)=>a-b);
+  const bodyH = sorted.length ? sorted[Math.floor(sorted.length/2)] : 0;
+  const realSec = Q.endT !== null ? (Q.endT - Q.firstT) / slowMoFactor : 0;
+  const effFps = realSec > 0 ? Q.frames / realSec : 0;
+
+  if (Q.switches >= 2) issues.push({ blocking:true,
+    msg:'Nel video ci sono altre persone e l\'app è passata dall\'una all\'altra.',
+    fix:'Riprendi un atleta alla volta, senza compagni che entrano nell\'inquadratura.' });
+  if (lost / Q.frames > 0.25) issues.push({ blocking:true,
+    msg:`L'atleta non è stato riconosciuto nel ${pct(lost)}% del video.`,
+    fix:'Tutto il corpo, piedi compresi, deve restare sempre dentro l\'inquadratura. Telefono fermo, non seguire l\'atleta.' });
+  if (bodyH > 0 && bodyH < 0.25) issues.push({ blocking:true,
+    msg:`L'atleta è troppo piccolo: occupa solo il ${Math.round(bodyH*100)}% dell'altezza dell'immagine.`,
+    fix:'Mettiti a 3–4 m: l\'atleta deve occupare circa metà dello schermo, con spazio sopra la testa per il salto.' });
+  if (Q.edge / Q.frames > 0.2) issues.push({ blocking:false,
+    msg:'L\'atleta è spesso sul bordo dell\'inquadratura.',
+    fix:'Mettilo al centro dell\'immagine.' });
+  if (effFps > 0 && effFps < 20) issues.push({ blocking:false,
+    msg:`Sono stati analizzati solo ${Math.round(effFps)} fotogrammi per secondo di salto reale: il tempo di volo è impreciso.`,
+    fix:'Gira in slow-motion (120 fps) e seleziona il framerate corretto in TIPO DI VIDEO.' });
+  if (Q.hipJumps > 0) issues.push({ blocking:false,
+    msg:`${Q.hipJumps} salti misurati senza vedere bene i piedi (📏 anca): sono stime grezze.`,
+    fix:'Scarpe e pavimento ben visibili, luce davanti all\'atleta.' });
+  if (!jumpListData.length && !issues.some(i => i.blocking)) issues.push({ blocking:true,
+    msg: baselineY === null
+      ? 'L\'app non ha trovato i 2–3 secondi iniziali con l\'atleta fermo.'
+      : 'Nessun salto riconosciuto: i piedi non risultano staccati da terra.',
+    fix:'Inizia con l\'atleta fermo 2–3 s, poi salto sul posto. Telefono fermo su un appoggio, a velocità normale va bene ma lo slow-motion è meglio.' });
+
+  return { blocking: issues.some(i => i.blocking), issues };
+}
+
+function showQuality(q, nJumps) {
+  const box = document.getElementById('qualityBox');
+  if (!box) return;
+  if (!q.issues.length) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.className = 'quality ' + (q.blocking ? 'err' : 'warn');
+  box.innerHTML = `<div class="q-title">${q.blocking
+      ? (nJumps ? '❌ MISURE NON VALIDE' : '❌ SALTO NON MISURABILE')
+      : '⚠ AVVISI'}</div>` +
+    q.issues.map(i => `<div class="q-item"><div>${i.blocking ? '•' : '◦'} ${i.msg}</div>
+      <div class="q-fix">→ ${i.fix}</div></div>`).join('');
+}
+
+function hideQuality() {
+  const box = document.getElementById('qualityBox');
+  if (box) box.style.display = 'none';
+  const jl = document.getElementById('jumpList');
+  if (jl) jl.style.opacity = '';
 }
 
 function setStatus(msg,cls) {
